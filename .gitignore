@@ -1,0 +1,27 @@
+build/
+gen/
+tools/__pycache__/
+# your ROMs (not part of the source)
+*.nes
+roms.txt
+# made by the build / the game
+/DoubleDragonCollection.exe
+/builder.exe
+/SDL2.dll
+/ddcollection.ini
+/*.state
+/entries_found_*.txt
+/ddcollection_log.txt
+# test runs
+/coretest_*
+/iolog.txt
+/screenshots/
+# SDL2 parts the build does not use
+/third_party/SDL2/docs/
+/third_party/SDL2/cmake/
+/third_party/SDL2/lib/x86/
+/third_party/SDL2/lib/x64/SDL2.pdb
+/third_party/SDL2/lib/x64/SDL2test.lib
+/third_party/SDL2/BUGS.txt
+/third_party/SDL2/README.txt
+/third_party/SDL2/WhatsNew.txt
