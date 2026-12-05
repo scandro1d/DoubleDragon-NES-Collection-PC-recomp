@@ -5,8 +5,11 @@
 #include <windows.h>
 #include <initguid.h>
 #include <wincodec.h>
+#include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <math.h>
+#include <ctype.h>
 #include "image.h"
 #pragma comment(lib, "windowscodecs.lib")
 #pragma comment(lib, "ole32.lib")
@@ -94,4 +97,18 @@ void image_resize(const uint32_t* src, int sw, int sh, uint32_t* dst, int dw, in
     dst[i] = v;
   }
   free(a); free(b); free(c);
+}
+
+// ------------------------------------------------------------------ pixel font
+// the font of the game selection screen and the settings menu (tools/make_font.py), with the
+// built-in 5x7 font for the characters it lacks
+#include "pixfont_data.h"
+#include "font5x7.h"
+
+int pixfont_advance(void) { return 8; }
+void pixfont_cell(int ch, uint8_t out[8]) {
+  if (ch >= 32 && ch < 127 && kPixFontHave[ch - 32]) { memcpy(out, kPixFont[ch - 32], 8); return; }
+  ch = toupper(ch);
+  if (ch < 32 || ch > 95) ch = '?';
+  for (int r = 0; r < 8; r++) out[r] = r < 7 ? (uint8_t)(kFont[ch - 32][r] << 2) : 0;  // (centred in the 8 px cell)
 }

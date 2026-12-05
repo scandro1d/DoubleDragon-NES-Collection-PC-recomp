@@ -25,14 +25,16 @@ share it. If a ROM is missing, its game still appears in the launcher, greyed ou
 
 ## Game selection screen
 The launcher shows each game's box art with its title underneath. Click the art or the title to
-start that game, or use the arrow keys / d-pad and Enter / A. The box art is read at startup from
-the files next to the exe, so you can replace any of them with your own picture:
+start that game, or use the arrow keys / d-pad and Enter / A. The pictures and the sound are read
+at startup from the files next to the exe, so you can replace any of them with your own:
 
-- `double dragon 1.png`
-- `double dragon 2.png`
-- `double dragon iii.png`
+- `double dragon 1.png`, `double dragon 2.png`, `double dragon iii.png`: the box art
+- `logo.png`: the logo at the top (transparency is kept)
+- `Double Dragon SFX (29).wav`: the sound played when you pick an item (16-bit WAV)
 
-Any PNG/JPG/BMP that Windows can open works. A missing picture shows a plain card.
+Any PNG/JPG/BMP that Windows can open works. A missing picture shows a plain card (or the title
+as text, for the logo); without the WAV there is no sound. The text here and in the settings menu
+uses the Double Dragon II pixel font, built into the program.
 
 **Settings** (below the games) opens the settings menu. Everything set there applies to all three
 games. The menu also has **Restart** (relaunches the program) and **Quit game**.
@@ -112,7 +114,9 @@ recompiles each game to `gen\`, compiles in `build\`, and copies `DoubleDragonCo
 While you play, any code the recompiler had not reached runs on the built-in interpreter. It is
 logged to `entries_found_ddN.txt`, and the next build folds those into `config\entries_ddN.txt`
 and recompiles them too. `tools\builder\make_builder.bat` rebuilds builder.exe, and
-`tools\make_icons.py` (needs Pillow) redraws the icons.
+`tools\make_icons.py` (needs Pillow) makes the icons from `res\ddcollection.png` and
+`res\builder.png`. `tools\make_font.py` (needs Pillow) converts `res\double-dragon-ii-the-revenge-nes.otf`
+into `src\pixfont_data.h`.
 
 ## Testing
 `DoubleDragonCollection.exe --test --game=N --frames=N --press=Start@200+5,... --dump=F1,F2
@@ -129,7 +133,7 @@ and recompiles them too. `tools\builder\make_builder.bat` rebuilds builder.exe, 
 - `src/widescreen.c`: 16:9 column tracking
 - `src/dd1_wide.c`: Double Dragon's 16:9 extended view (runs the game's column builder)
 - `src/dd23_wide.c`: Double Dragon II and III's 16:9 extended view (reads the level screens from ROM)
-- `src/launcher.c`, `src/image.c`: game selection screen, box art loading (Windows Imaging Component)
+- `src/launcher.c`, `src/image.c`: game selection screen, picture loading (Windows Imaging Component), the pixel font
 - `src/main.c`, `src/video.c`, `src/menu.c`, `src/config.c`, `src/input_map.c`: frontend
 - `tools/builder/`: builder.exe source
 - `third_party/SDL2`: SDL2 (zlib licence, see `third_party/SDL2/COPYING.txt`)

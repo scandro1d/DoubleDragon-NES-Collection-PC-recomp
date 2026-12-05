@@ -1,4 +1,4 @@
-// Settings menu, drawn into a small RGBA canvas with a built-in 5x7 font. It opens from the game
+// Settings menu, drawn into a small RGBA canvas with the pixel font (pixfont, image.h). It opens from the game
 // selection screen, or in a game with F2 / Esc / L3+R3 (the game is paused while it is open).
 // The settings are shared by all three games.
 #include <stdio.h>
@@ -7,12 +7,12 @@
 #include <ctype.h>
 #include "menu.h"
 #include "config.h"
+#include "image.h"
 
 #define CW MENU_W
 #define CH MENU_H
 static uint32_t s_canvas[CW * CH];
 
-#include "font5x7.h"
 
 static inline uint32_t rgba(int r, int g, int b, int a) { return (uint32_t)(r | (g << 8) | (b << 16) | (a << 24)); }
 
@@ -25,12 +25,11 @@ static void fill(int x, int y, int w, int h, uint32_t c) {
 
 static int text(int x, int y, uint32_t c, const char* s) {
   for (; *s; s++) {
-    int ch = toupper((unsigned char)*s);
-    if (ch < 32 || ch > 95) ch = '?';
-    const uint8_t* g = kFont[ch - 32];
-    for (int r = 0; r < 7; r++)
-      for (int b = 0; b < 5; b++)
-        if (g[r] & (16 >> b)) {
+    uint8_t g[8];
+    pixfont_cell((unsigned char)*s, g);
+    for (int r = 0; r < 8; r++)
+      for (int b = 0; b < 8; b++)
+        if (g[r] & (0x80 >> b)) {
           int px = x + b, py = y + r;
           if (px >= 0 && px < CW && py >= 0 && py < CH) {
             s_canvas[py * CW + px] = c;
@@ -40,11 +39,11 @@ static int text(int x, int y, uint32_t c, const char* s) {
             }
           }
         }
-    x += 6;
+    x += pixfont_advance();
   }
   return x;
 }
-static int text_w(const char* s) { return (int)strlen(s) * 6; }
+static int text_w(const char* s) { return (int)strlen(s) * pixfont_advance(); }
 
 // ------------------------------------------------------------------ menu model
 enum { IT_PAGE, IT_CHOICE, IT_INT, IT_BOOL, IT_ACTION, IT_CONFIRM, IT_KEY, IT_PAD, IT_HOTKEY, IT_INFO, IT_BACK };
@@ -120,7 +119,7 @@ static void build(void) {
                      "Leave this game (unsaved progress is lost)"});
   add(P_MAIN, (Item){"Quit game", IT_CONFIRM, 0, 0, 0, 0, 0, MA_QUIT, "Save settings and exit to the desktop"});
   add(P_LMAIN, (Item){"Restart", IT_CONFIRM, 0, 0, 0, 0, 0, MA_RESTART_APP,
-                      "Restart the collection (applies every [RESTART] setting)"});
+                      "Restart the collection (applies all [RESTART] settings)"});
   add(P_LMAIN, (Item){"Quit game", IT_CONFIRM, 0, 0, 0, 0, 0, MA_QUIT, "Save settings and exit to the desktop"});
 
   add(P_CONFIRM, (Item){"", IT_ACTION, 0, 0, 0, 0, 0, MA_NONE, NULL});
@@ -128,13 +127,13 @@ static void build(void) {
 
   add(P_DISPLAY, (Item){"Fullscreen", IT_BOOL, &s->fullscreen, 0, 1, 1, kOnOff, 0, "Also F11 / Alt+Enter"});
   add(P_DISPLAY, (Item){"Fullscreen type", IT_CHOICE, &s->fsMode, 0, FS_MODES - 1, 1, kFsMode, 0,
-                        "Exclusive: pick resolution + refresh. Applies when the menu closes"});
+                        "Exclusive sets resolution + refresh when menu closes"});
   add(P_DISPLAY, (Item){"  Exclusive resolution", IT_CHOICE, &s->fsResolution, 0, RES_MODES - 1, 1, kFsRes, 0,
                         "Output resolution in exclusive fullscreen"});
   add(P_DISPLAY, (Item){"  Exclusive refresh rate", IT_CHOICE, &s->refreshRate, 0, RATE_MODES - 1, 1, kRate, 0,
                         "60 Hz up to 240 Hz, if your display supports it"});
   add(P_DISPLAY, (Item){"Render resolution", IT_CHOICE, &s->renderRes, 0, RES_MODES - 1, 1, kRes, 0,
-                        "Screen effects drawn at up to 4K, then scaled to the window"});
+                        "Effects drawn at up to 4K, then scaled to the window"});
   add(P_DISPLAY, (Item){"Window size", IT_CHOICE, &s->windowScale, 1, 8, 1, kScale, 0, "Used in windowed mode"});
   add(P_DISPLAY, (Item){"VSync", IT_BOOL, &s->vsync, 0, 1, 1, kOnOff, 0, NULL});
   add(P_DISPLAY, (Item){"Frame pacing", IT_CHOICE, &s->syncMode, 0, SYNC_MODES - 1, 1, kSync, 0,
@@ -163,13 +162,13 @@ static void build(void) {
   add(P_COLOR, (Item){"Gamma", IT_INT, &s->gamma, 50, 150, 5, 0, 0, NULL});
 
   add(P_ENH, (Item){"Widescreen 16:9", IT_CHOICE, &s->widescreen, 0, WS_MODES - 1, 1, kWs, 0,
-                    "Extended: real level at the sides; black where there is none"});
+                    "Extended: the real level at the sides, black past it"});
   add(P_ENH, (Item){"Smooth scrolling", IT_BOOL, &s->smoothScroll, 0, 1, 1, kOnOff, 0,
                     "Evens out jerky scrolling; 120 Hz+: moves every refresh"});
   add(P_ENH, (Item){"Remove sprite flicker", IT_BOOL, &s->noSpriteLimit, 0, 1, 1, kOnOff, 0,
                     "No 8-sprites-per-line limit: no flicker or dropout"});
   add(P_ENH, (Item){"Remove slowdown", IT_CHOICE, &s->overclock, 0, 3, 1, kOc, 0,
-                    "Extra CPU time each frame so busy scenes stay full speed"});
+                    "Extra CPU time per frame: busy scenes stay full speed"});
   add(P_ENH, (Item){"Turbo speed", IT_INT, &s->turboRate, 5, 30, 1, 0, 0, "Presses per second for Turbo A / B"});
 
   add(P_AUDIO, (Item){"Audio", IT_BOOL, &s->audio, 0, 1, 1, kOnOff, 0, NULL});
@@ -196,7 +195,7 @@ static void build(void) {
   add(P_HOTKEYS, (Item){"Fullscreen", IT_INFO, 0, 0, 0, 0, kF11, 0, "Alt+Enter also toggles fullscreen"});
   for (int h = 0; h < HK_COUNT; h++)
     add(P_HOTKEYS, (Item){g_hotkeyNames[h], IT_HOTKEY, &s->hotkey[h], 0, 0, 0, 0, h,
-                          "F1, F3-F10, F12. Taken keys swap. F2 menu, F11 fullscreen"});
+                          "F1, F3-F10 or F12 (taken keys swap). F2, F11 are fixed"});
   for (int p = P_DISPLAY; p < P_CONFIRM; p++) add(p, (Item){"Back", IT_BACK, 0, 0, 0, 0, 0, 0, NULL});
 }
 
@@ -316,9 +315,9 @@ static void nav(int dy, int dx, bool ok, bool back, bool del) {
 
 // ------------------------------------------------------------------ mouse
 // layout shared with menu_render
-#define PANEL_X 50
+#define PANEL_X 10
 #define PANEL_Y 16
-#define PANEL_W (CW - 100)
+#define PANEL_W (CW - 20)  // (the pixel font is 8 px a character: 55 fit)
 #define ROWS 17
 #define ROW_H 11
 static int row_at(int x, int y) {
@@ -430,7 +429,7 @@ const uint32_t* menu_render(int* w, int* h) {
     const uint32_t panel = rgba(10, 8, 12, 222), hi = rgba(150, 40, 40, 235);
     const uint32_t white = rgba(235, 232, 230, 255), dim = rgba(150, 145, 140, 255);
     const uint32_t accent = rgba(255, 190, 70, 255), warn = rgba(255, 110, 90, 255);
-    int px = 50, py = 16, pw = CW - 100, ph = CH - 32;
+    int px = PANEL_X, py = PANEL_Y, pw = PANEL_W, ph = CH - 32;
     fill(px, py, pw, ph, panel);
     fill(px, py, pw, 1, accent);
     fill(px, py + ph - 1, pw, 1, accent);

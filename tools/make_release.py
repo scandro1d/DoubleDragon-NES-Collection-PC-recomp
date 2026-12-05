@@ -10,7 +10,8 @@ TOP = 'DoubleDragonNESCollection'
 OUT = os.path.join(os.path.dirname(ROOT), 'DoubleDragonNESCollection-v%s.zip' % VERSION)
 
 FILES = ['builder.exe', 'README.md', '.gitignore', '.gitattributes',
-         'double dragon 1.png', 'double dragon 2.png', 'double dragon iii.png', 'build.bat', 'CMakeLists.txt',
+         'double dragon 1.png', 'double dragon 2.png', 'double dragon iii.png', 'logo.png',
+         'Double Dragon SFX (29).wav', 'build.bat', 'CMakeLists.txt',
          'third_party/SDL2/lib/x64/SDL2.dll', 'third_party/SDL2/lib/x64/SDL2.lib',
          'third_party/SDL2/lib/x64/SDL2main.lib', 'third_party/SDL2/COPYING.txt', 'third_party/SDL2/README-SDL.txt']
 DIRS = ['config', 'res', 'src', 'tools', 'third_party/SDL2/include']
