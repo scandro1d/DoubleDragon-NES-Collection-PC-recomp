@@ -1,4 +1,4 @@
-# Double Dragon NES Collection (v0.1)
+# Double Dragon NES Collection (v1.0)
 
 An unofficial PC port of three NES Double Dragon games in one program, made by static recompilation.
 Each game's 6502 code is translated to C (`tools/recomp.py`) and compiled into a native Windows
