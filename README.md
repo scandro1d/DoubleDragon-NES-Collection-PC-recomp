@@ -1,8 +1,14 @@
-# Double Dragon NES Collection (v1.0)
+# Double Dragon NES Collection (v1.1)
 
 An unofficial PC port of three NES Double Dragon games in one program, made by static recompilation.
 Each game's 6502 code is translated to C (`tools/recomp.py`) and compiled into a native Windows
 program. The NES picture, sound and cartridge hardware (MMC1 and MMC3) are reimplemented in `src/`.
+
+![The game selection screen](docs/launcher.png)
+
+![Double Dragon II in 16:9 extended view](docs/gameplay.png)
+
+![The 3D viewer: box, cartridge and manual](docs/viewer.png)
 
 | Game | Mapper | ROM file the build looks for | SHA-1 (whole .nes) |
 |---|---|---|---|
@@ -38,6 +44,32 @@ uses the Double Dragon II pixel font, built into the program.
 
 **Settings** (below the games) opens the settings menu. Everything set there applies to all three
 games. The menu also has **Restart** (relaunches the program) and **Quit game**.
+
+**Extras** (next to Settings) lists the three games; pick one for *View box*, *View cartridge* and
+*View manual* (see [Extras](#extras-3d-box-cartridge-and-manual)).
+
+## Extras: 3D box, cartridge and manual
+Each game's box, cartridge and manual can be looked at in 3D. In a game: *Settings > Extras* (that
+game's three). On the game selection screen: **Extras** (all three games). Turn them around, zoom in
+on the artwork, and leaf through the manual page by page.
+
+| Action | Mouse | Keyboard | Gamepad |
+|---|---|---|---|
+| Rotate | left-drag | arrow keys (Up / Down in the manual) | right stick |
+| Pan | right-drag | | left stick |
+| Zoom | wheel | + / - | triggers, D-pad Up / Down |
+| Turn a page (manual) | click the left / right half | Left / Right, Page Up / Down, Space | LB / RB, D-pad Left / Right, A |
+| Reset the view | | R or Home | Y |
+| Show / hide the controls table | click *Controls* | C | X |
+| Back to the menu | | Esc, F2 or Backspace | B, Start, L3 + R3 |
+
+The pictures and the model are in `extras\` next to the exe: the cartridge model and its maps
+(shared), and per game (`extras\dd1\`, `dd2\`, `dd3\`) the six box faces, the cartridge's colour
+texture with that game's label, and the manual's pages. `tools\prepare_extras.py` (needs Pillow,
+numpy and pypdf) makes them from `box art\`: `doubledragonN\box\*.jpg`, `doubledragonN\cartridge\label.png`,
+`doubledragonN\manual.pdf`, and the NES cartridge model in `3D_model_NES_cartridge\` (the FBX in
+its `source\NESCartridge.zip` and the textures beside it). The Double Dragon III manual is scanned
+as two-page spreads; the tool splits them into pages.
 
 ## Settings menu
 On the game selection screen, choose **Settings**. In a game, press **F2** or **L3 + R3** on a
@@ -122,7 +154,9 @@ into `src\pixfont_data.h`.
 `DoubleDragonCollection.exe --test --game=N --frames=N --press=Start@200+5,... --dump=F1,F2
 [--ws=1] [--oc=N] [--rand=F] [--smooth=F] [--render=1920x1080] [--menu=Down,Return,...]
 --out=prefix` runs headless. It writes screenshots, rendered shader images, menu images and a log.
-`--launcher` / `--lmenu=...` render the game selection screen and its settings menu.
+`--launcher` / `--lmenu=...` / `--lxmenu=...` render the game selection screen, its settings menu
+and its Extras menu. `--view=G,box|cart|manual[:LEAVESx100][@yaw,pitch,zoom][#]` (with
+`--viewsize=WxH`) renders the 3D viewer to `<out>_view.bmp`.
 `build\Release\dd_coretest.exe GAME ROM FRAMES` is a bare core check without the frontend.
 
 ## Layout
@@ -134,6 +168,12 @@ into `src\pixfont_data.h`.
 - `src/dd1_wide.c`: Double Dragon's 16:9 extended view (runs the game's column builder)
 - `src/dd23_wide.c`: Double Dragon II and III's 16:9 extended view (reads the level screens from ROM)
 - `src/launcher.c`, `src/image.c`: game selection screen, picture loading (Windows Imaging Component), the pixel font
+- `src/viewer.c`: the 3D box / cartridge / manual viewer (Extras); `tools/prepare_extras.py` and
+  `tools/fbxfile.py` make its files
 - `src/main.c`, `src/video.c`, `src/menu.c`, `src/config.c`, `src/input_map.c`: frontend
 - `tools/builder/`: builder.exe source
 - `third_party/SDL2`: SDL2 (zlib licence, see `third_party/SDL2/COPYING.txt`)
+
+## Legal
+Double Dragon and its box, cartridge label and manual artwork (the pictures in `extras/` and the
+box art) belong to their owners. This is an unofficial fan project, not affiliated with them.

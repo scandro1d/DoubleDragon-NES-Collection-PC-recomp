@@ -23,6 +23,11 @@ void pad_init(void) {
   for (int i = 0; i < SDL_NumJoysticks(); i++) open_pad(i);
 }
 
+SDL_GameController* pad_first(void) {
+  for (int i = 0; i < MAX_PADS; i++) if (s_pads[i]) return s_pads[i];
+  return NULL;
+}
+
 int pad_count(void) {
   int n = 0;
   for (int i = 0; i < MAX_PADS; i++) n += s_pads[i] != NULL;

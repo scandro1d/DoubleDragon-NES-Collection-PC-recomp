@@ -21,6 +21,7 @@
 #include "dd1_wide.h"
 #include "dd23_wide.h"
 #include "launcher.h"
+#include "viewer.h"
 
 #define APP_NAME "Double Dragon NES Collection"
 static const double kFrameRate = 60.0988;   // NTSC NES
@@ -431,6 +432,7 @@ static bool start_game(int game) {
   dd23_wide_attach(game);
   g_set.lastGame = game;
   menu_set_game_title(g->title);
+  menu_set_extras_game(game);
   rewind_clear();
   smooth_forget();
   if (menu_restart_pending()) { open_audio(); menu_restart_done(); }
@@ -513,7 +515,8 @@ static void test_rewind_run(void) {
 }
 
 static void test_menu(const char* keys, int context, const char* out, FILE* log) {
-  menu_open(context);
+  if (context == MENU_LAUNCHER + 1) { context = MENU_LAUNCHER; menu_open_launcher_extras(); }  // --lxmenu
+  else menu_open(context);
   const char* p = keys;
   for (int step = 0;; step++) {
     int w, h;
@@ -587,6 +590,11 @@ static int run_test(int argc, char** argv) {
       char p2[1200];
       snprintf(p2, sizeof(p2), "%s_launcher_settings.bmp", out);
       save_canvas_bmp(p2, cv, w, h);
+      ev.key.keysym.scancode = SDL_SCANCODE_RIGHT;
+      launcher_handle_event(&ev);
+      cv = launcher_render(NULL, &w, &h);
+      snprintf(p2, sizeof(p2), "%s_launcher_extras.bmp", out);
+      save_canvas_bmp(p2, cv, w, h);
       if (log) {
         for (int g = 0; g < GAME_COUNT; g++) {
           int size;
@@ -598,8 +606,10 @@ static int run_test(int argc, char** argv) {
       }
     }
     if (!strncmp(argv[i], "--lmenu=", 8)) test_menu(argv[i] + 8, MENU_LAUNCHER, out, log);
+    if (!strncmp(argv[i], "--lxmenu=", 9)) test_menu(argv[i] + 9, MENU_LAUNCHER + 1, out, log);  // the launcher's Extras
   }
-  for (int i = 1; i < argc; i++) if (!strcmp(argv[i], "--launcher") || !strncmp(argv[i], "--lmenu=", 8)) {
+  for (int i = 1; i < argc; i++)
+    if (!strcmp(argv[i], "--launcher") || !strncmp(argv[i], "--lmenu=", 8) || !strncmp(argv[i], "--lxmenu=", 9)) {
     if (log) fclose(log);
     return 0;
   }
@@ -737,6 +747,28 @@ static int run_test(int argc, char** argv) {
     free(px);
     break;
   }
+  // --view=SPEC: render the 3D viewer ([G,]box|cart|manual[:ARG][@yaw,pitch,zoom][#], see viewer.h)
+  // into <out>_view.bmp at --viewsize=WxH (default 1600x900) with a hidden OpenGL window
+  for (int i = 1; i < argc; i++) {
+    if (strncmp(argv[i], "--view=", 7)) continue;
+    int vw = 1600, vh = 900;
+    for (int j = 1; j < argc; j++) sscanf(argv[j], "--viewsize=%dx%d", &vw, &vh);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
+    SDL_Window* w = SDL_CreateWindow("test", 0, 0, 64, 64, SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN);
+    SDL_GLContext ctx = w ? SDL_GL_CreateContext(w) : NULL;
+    if (!ctx || !video_init(w)) { if (log) fprintf(log, "GL init failed: %s\n", SDL_GetError()); break; }
+    viewer_init(NULL, s_base);
+    if (!viewer_debug_open(argv[i] + 7)) { if (log) fprintf(log, "bad --view spec\n"); break; }
+    char p2[1200];
+    snprintf(p2, sizeof(p2), "%s_view.bmp", out);
+    double ms = 0;
+    bool ok = viewer_render_to_bmp(vw, vh, p2, &ms);
+    if (log) fprintf(log, "view %s: %s, first frame (with loading) %.0f ms\n", argv[i] + 7, ok ? "ok" : "GL error", ms);
+    viewer_close();
+    break;
+  }
   for (int i = 1; i < argc; i++)
     if (!strncmp(argv[i], "--menu=", 7)) test_menu(argv[i] + 7, MENU_GAME, out, log);
   if (log) {
@@ -843,6 +875,7 @@ int main(int argc, char** argv) {
     SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, APP_NAME, "OpenGL 3.3 is required.", s_win);
     return 1;
   }
+  viewer_init(s_win, s_base);
   apply_fullscreen();
   SDL_GL_SetSwapInterval(g_set.vsync ? 1 : 0);
   pad_init();
@@ -887,6 +920,13 @@ int main(int argc, char** argv) {
     while (SDL_PollEvent(&e)) {
       pad_handle_event(&e);
       if (e.type == SDL_QUIT) running = false;
+      if (viewer_active()) {   // the 3D viewer takes the keyboard, mouse and controller
+        if (e.type == SDL_KEYDOWN && !e.key.repeat &&
+            ((e.key.keysym.scancode == SDL_SCANCODE_RETURN && (e.key.keysym.mod & KMOD_ALT)) || e.key.keysym.scancode == SDL_SCANCODE_F11))
+          g_set.fullscreen ^= 1;
+        else viewer_event(&e);
+        continue;
+      }
       if (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEWHEEL) { handle_mouse(&e); continue; }
       if (e.type == SDL_KEYDOWN && !e.key.repeat) {
         SDL_Scancode sc = e.key.keysym.scancode;
@@ -912,12 +952,18 @@ int main(int argc, char** argv) {
       else if (!inGame) launcher_handle_event(&e);
     }
     bool combo = pad_menu_combo();
-    if (combo && !comboHeld) { if (menu_is_open()) menu_close(); else menu_open(inGame ? MENU_GAME : MENU_LAUNCHER); }
+    if (combo && !comboHeld) {
+      if (viewer_active()) viewer_close();
+      else if (menu_is_open()) menu_close();
+      else menu_open(inGame ? MENU_GAME : MENU_LAUNCHER);
+    }
     comboHeld = combo;
+    if (viewer_take_closed()) menu_open_extras();   // back from a viewer: to the Extras page
 
     if (!inGame) {
       int c = launcher_take_choice();
       if (c == LCH_SETTINGS) menu_open(MENU_LAUNCHER);
+      else if (c == LCH_EXTRAS) menu_open_launcher_extras();
       else if (c == LCH_QUIT) running = false;
       else if (c >= 0 && c < GAME_COUNT) {
         if (start_game(c)) { last = SDL_GetPerformanceCounter(); acc = 0; }
@@ -930,7 +976,8 @@ int main(int argc, char** argv) {
     if ((padHk & PADHK_LOAD) && !(padHkPrev & PADHK_LOAD)) load_state();
     padHkPrev = padHk;
 
-    switch (menu_take_action()) {
+    int act = menu_take_action();
+    switch (act) {
       case MA_SAVE: if (s_game >= 0) save_state(); break;
       case MA_LOAD: if (s_game >= 0) load_state(); break;
       case MA_RESET:
@@ -947,6 +994,12 @@ int main(int argc, char** argv) {
       case MA_RESTART_APP: relaunch = true; running = false; break;
       case MA_QUIT: running = false; break;
       case MA_CLOSED: settings_save(s_iniPath); break;
+      case MA_VIEW_BOX: case MA_VIEW_CART: case MA_VIEW_MANUAL: {
+        int kind = act == MA_VIEW_BOX ? VIEW_BOX : act == MA_VIEW_CART ? VIEW_CART : VIEW_MANUAL;
+        if (viewer_available(menu_extras_game(), kind)) viewer_open(menu_extras_game(), kind);
+        else { menu_open_extras(); menu_toast("Pictures not found: extras folder missing"); }
+        break;
+      }
       default: break;
     }
     inGame = s_game >= 0;
@@ -979,7 +1032,7 @@ int main(int argc, char** argv) {
     double dt = (now - last) / freq;
     last = now;
     const Uint8* ks = SDL_GetKeyboardState(NULL);
-    bool paused = menu_is_open() || !inGame;
+    bool paused = menu_is_open() || viewer_active() || !inGame;
     bool rewinding = !paused && ((g_set.hotkey[HK_REWIND] >= 0 && ks[g_set.hotkey[HK_REWIND]]) || (padHk & PADHK_REWIND));
     bool fast = !paused && !rewinding &&
                 ((g_set.hotkey[HK_FAST] >= 0 && ks[g_set.hotkey[HK_FAST]]) || (padHk & PADHK_FAST));
@@ -1011,7 +1064,7 @@ int main(int argc, char** argv) {
       if (smoothNow) video_replace_frame(s_smoothBuf, w, 0, w, VIS_H);
     }
     // the mouse pointer is only shown where it does something
-    SDL_ShowCursor(inGame && !menu_is_open() ? SDL_DISABLE : SDL_ENABLE);
+    SDL_ShowCursor(inGame && !menu_is_open() && !viewer_active() ? SDL_DISABLE : SDL_ENABLE);
     bool showImage = !(between && !smoothNow && g_set.hzMode == HZ_BFI) && inGame;
     video_set_blend_override(between && !smoothNow && g_set.hzMode == HZ_BLEND ? 1.0f : -1.0f);
 
@@ -1031,10 +1084,15 @@ int main(int argc, char** argv) {
 
     int dw, dh;
     SDL_GL_GetDrawableSize(s_win, &dw, &dh);
-    int ow = 0, oh = 0;
-    const uint32_t* ov = menu_render(&ow, &oh);
-    if (!inGame) ov = launcher_render(ov, &ow, &oh);
-    video_draw(dw, dh, !showImage, ov, ow, oh);
+    if (viewer_active()) {
+      viewer_update(dt, pad_first());
+      viewer_render(dw, dh);
+    } else {
+      int ow = 0, oh = 0;
+      const uint32_t* ov = menu_render(&ow, &oh);
+      if (!inGame) ov = launcher_render(ov, &ow, &oh);
+      video_draw(dw, dh, !showImage, ov, ow, oh);
+    }
     refreshes++;
     if (dlog && (refreshes == 1 || refreshes == 120)) {
       GLenum err = glGetError();
@@ -1054,7 +1112,7 @@ int main(int argc, char** argv) {
       running = false;
     }
     SDL_GL_SwapWindow(s_win);
-    if (!g_set.vsync || paused) SDL_Delay(paused ? 8 : 1);
+    if (!g_set.vsync || paused) SDL_Delay(viewer_active() ? (g_set.vsync ? 0 : 1) : paused ? 8 : 1);
 
     if (SDL_GetTicks() - lastEntriesFlush > 5000) { rt_flush_entries(); lastEntriesFlush = SDL_GetTicks(); }
   }

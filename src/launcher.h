@@ -8,7 +8,7 @@
 #define LAUNCHER_W 1440  // canvas size (3x the settings menu canvas, which is drawn on top)
 #define LAUNCHER_H 810
 
-enum { LCH_NONE = -1, LCH_SETTINGS = 100, LCH_QUIT = 101 };  // 0..3 = start that game
+enum { LCH_NONE = -1, LCH_SETTINGS = 100, LCH_QUIT = 101, LCH_EXTRAS = 102 };  // 0..2 = start that game
 
 void launcher_init(const char* baseDir);       // loads the box art next to the exe
 void launcher_set_available(int game, const char* problem);  // NULL = playable, else why not

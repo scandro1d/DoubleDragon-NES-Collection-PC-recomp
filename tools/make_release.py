@@ -5,7 +5,7 @@ import sys
 import zipfile
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
-VERSION = sys.argv[1] if len(sys.argv) > 1 else '1.0'
+VERSION = sys.argv[1] if len(sys.argv) > 1 else '1.1'
 TOP = 'DoubleDragonNESCollection'
 OUT = os.path.join(os.path.dirname(ROOT), 'DoubleDragonNESCollection-v%s.zip' % VERSION)
 
@@ -14,7 +14,7 @@ FILES = ['builder.exe', 'README.md', '.gitignore', '.gitattributes',
          'Double Dragon SFX (29).wav', 'build.bat', 'CMakeLists.txt',
          'third_party/SDL2/lib/x64/SDL2.dll', 'third_party/SDL2/lib/x64/SDL2.lib',
          'third_party/SDL2/lib/x64/SDL2main.lib', 'third_party/SDL2/COPYING.txt', 'third_party/SDL2/README-SDL.txt']
-DIRS = ['config', 'res', 'src', 'tools', 'third_party/SDL2/include']
+DIRS = ['config', 'res', 'src', 'tools', 'extras', 'docs', 'third_party/SDL2/include']
 SKIP_EXT = ('.pyc', '.obj', '.res', '.exe', '.nes', '.ini', '.state')
 
 

@@ -35,9 +35,11 @@ static const char kClickFile[] = "Double Dragon SFX (29).wav";
 #define TITLE_H (3 * TITLE_LINE)
 #define BTN_Y 668
 #define BTN_H 56
-#define BTN_SET_X 430
+#define BTN_SET_X 275
 #define BTN_SET_W 330
-#define BTN_QUIT_X 800
+#define BTN_EXT_X 645
+#define BTN_EXT_W 270
+#define BTN_QUIT_X 955
 #define BTN_QUIT_W 210
 
 // the titles under the art: name, subtitle (if any), release year
@@ -55,11 +57,11 @@ static SDL_AudioSpec s_clickSpec;
 
 static uint32_t* s_art[GAME_COUNT];  // ART_W x ART_H, NULL if missing
 static const char* s_problem[GAME_COUNT];
-static int s_focus;                  // 0..3 games, 4 settings, 5 quit
+static int s_focus;                  // 0..2 games, then the buttons (F_SETTINGS, F_EXTRAS, F_QUIT)
 static int s_lastGameFocus;
 static int s_choice = LCH_NONE;
 static int s_axisX, s_axisY;          // left stick, for edge-triggered navigation
-enum { F_SETTINGS = GAME_COUNT, F_QUIT = GAME_COUNT + 1 };
+enum { F_SETTINGS = GAME_COUNT, F_EXTRAS, F_QUIT };  // the buttons, left to right
 
 static inline uint32_t rgba(int r, int g, int b, int a) { return (uint32_t)(r | (g << 8) | (b << 16) | (a << 24)); }
 
@@ -187,7 +189,7 @@ static void activate(void) {
     if (s_problem[s_focus]) { menu_toast("%s", s_problem[s_focus]); return; }
     s_choice = s_focus;
   } else {
-    s_choice = s_focus == F_SETTINGS ? LCH_SETTINGS : LCH_QUIT;
+    s_choice = s_focus == F_SETTINGS ? LCH_SETTINGS : s_focus == F_EXTRAS ? LCH_EXTRAS : LCH_QUIT;
   }
 }
 
@@ -195,7 +197,7 @@ static void move(int dx, int dy) {
   if (dy > 0 && s_focus < GAME_COUNT) { s_lastGameFocus = s_focus; s_focus = F_SETTINGS; return; }
   if (dy < 0 && s_focus >= GAME_COUNT) { s_focus = s_lastGameFocus; return; }
   if (dx && s_focus < GAME_COUNT) { s_focus = (s_focus + dx + GAME_COUNT) % GAME_COUNT; s_lastGameFocus = s_focus; }
-  else if (dx) s_focus = s_focus == F_SETTINGS ? F_QUIT : F_SETTINGS;
+  else if (dx) s_focus = F_SETTINGS + (s_focus - F_SETTINGS + dx + 3) % 3;
 }
 
 void launcher_handle_event(const SDL_Event* e) {
@@ -227,7 +229,7 @@ void launcher_handle_event(const SDL_Event* e) {
   }
 }
 
-// what is under the mouse: 0..3 a game (its art or its title), F_SETTINGS, F_QUIT, -1 nothing
+// what is under the mouse: 0..2 a game (its art or its title), F_SETTINGS, F_EXTRAS, F_QUIT, -1 nothing
 static int hit(int x, int y) {
   for (int i = 0; i < GAME_COUNT; i++) {
     int ax = ART_X0 + i * (ART_W + ART_GAP);
@@ -235,6 +237,7 @@ static int hit(int x, int y) {
   }
   if (y >= BTN_Y && y < BTN_Y + BTN_H) {
     if (x >= BTN_SET_X && x < BTN_SET_X + BTN_SET_W) return F_SETTINGS;
+    if (x >= BTN_EXT_X && x < BTN_EXT_X + BTN_EXT_W) return F_EXTRAS;
     if (x >= BTN_QUIT_X && x < BTN_QUIT_X + BTN_QUIT_W) return F_QUIT;
   }
   return -1;
@@ -326,6 +329,7 @@ const uint32_t* launcher_render(const uint32_t* menuCanvas, int* w, int* h) {
   }
 
   draw_button(BTN_SET_X, BTN_SET_W, "SETTINGS", s_focus == F_SETTINGS, pulse);
+  draw_button(BTN_EXT_X, BTN_EXT_W, "EXTRAS", s_focus == F_EXTRAS, pulse);
   draw_button(BTN_QUIT_X, BTN_QUIT_W, "QUIT", s_focus == F_QUIT, pulse);
   text_c(CW / 2, 760, 2, rgba(150, 140, 130, 255),
          "ARROWS / D-PAD: CHOOSE    ENTER / A / CLICK: PLAY    F2 / L3+R3: SETTINGS");

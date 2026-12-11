@@ -8,10 +8,15 @@
 #include "menu.h"
 #include "config.h"
 #include "image.h"
+#include "games.h"
 
 #define CW MENU_W
 #define CH MENU_H
 static uint32_t s_canvas[CW * CH];
+#define HUD_MAXW 1000   // the 3D viewer's canvas: window-shaped, CH high
+static uint32_t s_hudCanvas[HUD_MAXW * CH];
+static uint32_t* s_cv = s_canvas;   // canvas being drawn: the menu's or the viewer's
+static int s_cw = CW;
 
 
 static inline uint32_t rgba(int r, int g, int b, int a) { return (uint32_t)(r | (g << 8) | (b << 16) | (a << 24)); }
@@ -19,36 +24,39 @@ static inline uint32_t rgba(int r, int g, int b, int a) { return (uint32_t)(r | 
 static void fill(int x, int y, int w, int h, uint32_t c) {
   for (int j = y; j < y + h; j++) {
     if (j < 0 || j >= CH) continue;
-    for (int i = x; i < x + w; i++) if (i >= 0 && i < CW) s_canvas[j * CW + i] = c;
+    for (int i = x; i < x + w; i++) if (i >= 0 && i < s_cw) s_cv[j * s_cw + i] = c;
   }
 }
 
-static int text(int x, int y, uint32_t c, const char* s) {
+// text in the pixel font at sc x its size, with a drop shadow
+static int text_s(int x, int y, uint32_t c, const char* s, int sc) {
   for (; *s; s++) {
     uint8_t g[8];
     pixfont_cell((unsigned char)*s, g);
-    for (int r = 0; r < 8; r++)
-      for (int b = 0; b < 8; b++)
-        if (g[r] & (0x80 >> b)) {
+    for (int r = 0; r < 8 * sc; r++)
+      for (int b = 0; b < 8 * sc; b++)
+        if (g[r / sc] & (0x80 >> (b / sc))) {
           int px = x + b, py = y + r;
-          if (px >= 0 && px < CW && py >= 0 && py < CH) {
-            s_canvas[py * CW + px] = c;
-            if (py + 1 < CH && px + 1 < CW) {
-              uint32_t* sh = &s_canvas[(py + 1) * CW + px + 1];
+          if (px >= 0 && px < s_cw && py >= 0 && py < CH) {
+            s_cv[py * s_cw + px] = c;
+            if (py + 1 < CH && px + 1 < s_cw) {
+              uint32_t* sh = &s_cv[(py + 1) * s_cw + px + 1];
               if ((*sh >> 24) < 200) *sh = rgba(0, 0, 0, 220);
             }
           }
         }
-    x += pixfont_advance();
+    x += pixfont_advance() * sc;
   }
   return x;
 }
+static int text(int x, int y, uint32_t c, const char* s) { return text_s(x, y, c, s, 1); }
 static int text_w(const char* s) { return (int)strlen(s) * pixfont_advance(); }
 
 // ------------------------------------------------------------------ menu model
-enum { IT_PAGE, IT_CHOICE, IT_INT, IT_BOOL, IT_ACTION, IT_CONFIRM, IT_KEY, IT_PAD, IT_HOTKEY, IT_INFO, IT_BACK };
+enum { IT_PAGE, IT_CHOICE, IT_INT, IT_BOOL, IT_ACTION, IT_CONFIRM, IT_KEY, IT_PAD, IT_HOTKEY, IT_INFO, IT_BACK,
+       IT_EXTRAS_GAME };
 enum { P_MAIN, P_LMAIN, P_DISPLAY, P_EFFECTS, P_COLOR, P_ENH, P_AUDIO, P_KEYS1, P_KEYS2, P_PAD1, P_PAD2, P_HOTKEYS,
-       P_CONFIRM, P_COUNT };
+       P_EXTRAS, P_LEXTRAS, P_CONFIRM, P_COUNT };
 
 typedef struct Item {
   const char* label;
@@ -85,7 +93,11 @@ static const char* const kLat[] = {"Low (25 ms)", "Normal (45 ms)", "Safe (90 ms
 static const char* kPageTitle[P_COUNT] = {
   "DOUBLE DRAGON", "SETTINGS - ALL THREE GAMES", "DISPLAY", "SCREEN EFFECTS", "COLOUR", "ENHANCEMENTS", "AUDIO",
   "KEYBOARD - PLAYER 1", "KEYBOARD - PLAYER 2", "GAMEPAD - PLAYER 1", "GAMEPAD - PLAYER 2", "HOTKEYS",
-  "ARE YOU SURE?"};
+  "EXTRAS", "EXTRAS - ALL THREE GAMES", "ARE YOU SURE?"};
+static const char* const kExtrasTitle[GAME_COUNT] = {"EXTRAS - DOUBLE DRAGON", "EXTRAS - DOUBLE DRAGON II",
+                                                     "EXTRAS - DOUBLE DRAGON III"};
+static const char* const kGameLabel[GAME_COUNT] = {"Double Dragon", "Double Dragon II: The Revenge",
+                                                   "Double Dragon III: The Sacred Stones"};
 
 static Item s_items[P_COUNT][24];
 static int s_count[P_COUNT];
@@ -112,6 +124,7 @@ static void build(void) {
     add(m, (Item){"Gamepad - player 2", IT_PAGE, 0, 0, 0, 0, 0, P_PAD2, "Second connected gamepad"});
     add(m, (Item){"Hotkeys", IT_PAGE, 0, 0, 0, 0, 0, P_HOTKEYS, NULL});
   }
+  add(P_MAIN, (Item){"Extras", IT_PAGE, 0, 0, 0, 0, 0, P_EXTRAS, "This game's box, cartridge and manual in 3D"});
   add(P_MAIN, (Item){"Save state", IT_ACTION, 0, 0, 0, 0, 0, MA_SAVE, "Keyboard key: Hotkeys page"});
   add(P_MAIN, (Item){"Load state", IT_ACTION, 0, 0, 0, 0, 0, MA_LOAD, "Keyboard key: Hotkeys page"});
   add(P_MAIN, (Item){"Restart game", IT_CONFIRM, 0, 0, 0, 0, 0, MA_RESET, "Power-cycle the console (unsaved progress is lost)"});
@@ -121,6 +134,13 @@ static void build(void) {
   add(P_LMAIN, (Item){"Restart", IT_CONFIRM, 0, 0, 0, 0, 0, MA_RESTART_APP,
                       "Restart the collection (applies all [RESTART] settings)"});
   add(P_LMAIN, (Item){"Quit game", IT_CONFIRM, 0, 0, 0, 0, 0, MA_QUIT, "Save settings and exit to the desktop"});
+
+  add(P_EXTRAS, (Item){"View box", IT_ACTION, 0, 0, 0, 0, 0, MA_VIEW_BOX, "Turn it around, zoom in on the artwork"});
+  add(P_EXTRAS, (Item){"View cartridge", IT_ACTION, 0, 0, 0, 0, 0, MA_VIEW_CART, "The Game Pak, in 3D"});
+  add(P_EXTRAS, (Item){"View manual", IT_ACTION, 0, 0, 0, 0, 0, MA_VIEW_MANUAL, "Leaf through the instruction booklet"});
+  for (int g = 0; g < GAME_COUNT; g++)
+    add(P_LEXTRAS, (Item){kGameLabel[g], IT_EXTRAS_GAME, 0, 0, 0, 0, 0, g, "View box, View cartridge, View manual"});
+  add(P_LEXTRAS, (Item){"Back to game selection", IT_ACTION, 0, 0, 0, 0, 0, MA_CLOSED, NULL});
 
   add(P_CONFIRM, (Item){"", IT_ACTION, 0, 0, 0, 0, 0, MA_NONE, NULL});
   add(P_CONFIRM, (Item){"Cancel", IT_BACK, 0, 0, 0, 0, 0, 0, NULL});
@@ -196,7 +216,8 @@ static void build(void) {
   for (int h = 0; h < HK_COUNT; h++)
     add(P_HOTKEYS, (Item){g_hotkeyNames[h], IT_HOTKEY, &s->hotkey[h], 0, 0, 0, 0, h,
                           "F1, F3-F10 or F12 (taken keys swap). F2, F11 are fixed"});
-  for (int p = P_DISPLAY; p < P_CONFIRM; p++) add(p, (Item){"Back", IT_BACK, 0, 0, 0, 0, 0, 0, NULL});
+  for (int p = P_DISPLAY; p < P_CONFIRM; p++)
+    if (p != P_LEXTRAS) add(p, (Item){"Back", IT_BACK, 0, 0, 0, 0, 0, 0, NULL});
 }
 
 // ------------------------------------------------------------------ state
@@ -212,6 +233,8 @@ static char s_status[160];
 static bool s_restartPending;  // a RESTART setting changed since the game was (re)started
 static int s_context = MENU_GAME;
 static int s_hover = -1;       // row under the mouse
+static int s_root = -1;        // >= 0: the page Back closes the menu from (the launcher's Extras)
+static int s_exGame;           // Extras: whose box / cartridge / manual
 
 bool menu_is_open(void) { return s_open; }
 bool menu_restart_pending(void) { return s_restartPending; }
@@ -219,17 +242,34 @@ void menu_restart_done(void) { s_restartPending = false; }
 bool menu_is_menu_key(SDL_Scancode sc) {
   return sc == SDL_SCANCODE_F2 || sc == SDL_SCANCODE_ESCAPE;
 }
-static int main_page(void) { return s_context == MENU_LAUNCHER ? P_LMAIN : P_MAIN; }
+static int main_page(void) { return s_root >= 0 ? s_root : s_context == MENU_LAUNCHER ? P_LMAIN : P_MAIN; }
 void menu_set_game_title(const char* t) { kPageTitle[P_MAIN] = t; }
 void menu_open(int context) {
   build();
   s_context = context;
+  s_root = -1;
   s_open = true;
   s_page = main_page();
   s_sel[s_page] = 0;
   s_depth = 0;
   s_capture = 0;
   s_hover = -1;
+}
+void menu_set_extras_game(int g) { if (g >= 0 && g < GAME_COUNT) s_exGame = g; }
+int menu_extras_game(void) { return s_exGame; }
+void menu_open_launcher_extras(void) {
+  menu_open(MENU_LAUNCHER);
+  s_root = s_page = P_LEXTRAS;
+  s_sel[P_LEXTRAS] = s_exGame;
+}
+void menu_open_extras(void) {
+  build();
+  s_open = true;
+  s_capture = 0;
+  s_hover = -1;
+  s_stack[0] = s_root >= 0 ? s_root : main_page();
+  s_depth = 1;
+  s_page = P_EXTRAS;
 }
 void menu_close(void) {
   s_open = false; s_capture = 0; s_action = MA_CLOSED;
@@ -285,6 +325,12 @@ static void activate(Item* it) {
       s_action = it->arg;
       if (it->arg == MA_CLOSED) menu_close();
       else if (it->arg != MA_QUIT) s_open = false;
+      break;
+    case IT_EXTRAS_GAME:
+      s_exGame = it->arg;
+      s_sel[P_EXTRAS] = 0;
+      if (s_depth < 8) s_stack[s_depth++] = s_page;
+      s_page = P_EXTRAS;
       break;
     case IT_BOOL: case IT_CHOICE: change(it, +1); break;
     case IT_KEY: case IT_PAD: s_capture = it->type; s_captureSecond = 0; break;
@@ -402,7 +448,7 @@ static void value_text(Item* it, char* buf, int n) {
   switch (it->type) {
     case IT_BOOL: case IT_CHOICE: snprintf(buf, n, "%s", it->names[*it->val]); break;
     case IT_INT: snprintf(buf, n, "%d", *it->val); break;
-    case IT_PAGE: case IT_CONFIRM: snprintf(buf, n, ">"); break;
+    case IT_PAGE: case IT_CONFIRM: case IT_EXTRAS_GAME: snprintf(buf, n, ">"); break;
     case IT_KEY: {
       const char* a = *it->val >= 0 ? SDL_GetScancodeName(*it->val) : "-";
       int k2 = *key2_for(it);
@@ -433,7 +479,7 @@ const uint32_t* menu_render(int* w, int* h) {
     fill(px, py, pw, ph, panel);
     fill(px, py, pw, 1, accent);
     fill(px, py + ph - 1, pw, 1, accent);
-    text(px + 10, py + 8, accent, kPageTitle[s_page]);
+    text(px + 10, py + 8, accent, s_page == P_EXTRAS ? kExtrasTitle[s_exGame] : kPageTitle[s_page]);
     int n = s_count[s_page], sel = s_sel[s_page];
     const int rows = 17, lh = 11;
     int* scroll = &s_scroll[s_page];
@@ -477,4 +523,65 @@ const uint32_t* menu_render(int* w, int* h) {
   *w = CW;
   *h = CH;
   return s_canvas;
+}
+
+// ------------------------------------------------------------------ 3D viewer text
+static void frame_box(int x, int y, int w, int h, uint32_t bg, uint32_t edge) {
+  fill(x, y, w, h, bg);
+  fill(x, y, w, 1, edge);
+  fill(x, y + h - 1, w, 1, edge);
+  fill(x, y, 1, h, edge);
+  fill(x + w - 1, y, 1, h, edge);
+}
+
+const uint32_t* menu_render_viewer_hud(int winW, int winH, const ViewerHud* v, int* w, int* h, int btn[4]) {
+  int cw = winH > 0 ? (int)((double)CH * winW / winH + 0.5) : CW;
+  if (cw < CW) cw = CW;            // narrower windows: the canvas is fitted with bars
+  if (cw > HUD_MAXW) cw = HUD_MAXW;
+  s_cv = s_hudCanvas;
+  s_cw = cw;
+  memset(s_hudCanvas, 0, (size_t)cw * CH * 4);
+  const uint32_t accent = rgba(255, 190, 70, 255), red = rgba(150, 40, 40, 255);
+  const uint32_t white = rgba(235, 232, 230, 255), dim = rgba(190, 180, 170, 255);
+  const uint32_t panel = rgba(10, 8, 12, 215), hi = rgba(150, 40, 40, 235);
+  // title (2x) and the line under it
+  int tw = text_w(v->title) * 2;
+  text_s((cw - tw) / 2, 8, accent, v->title, 2);
+  if (v->sub && v->sub[0]) text((cw - text_w(v->sub)) / 2, 28, white, v->sub);
+  if (v->loading) {
+    const char* l = "Loading...";
+    text((cw - text_w(l)) / 2, CH / 2 - 4, white, l);
+  }
+  // the Controls button at the bottom
+  const char* bl = "Controls";
+  int bw = text_w(bl) + 16, bh = 14, bx = (cw - bw) / 2, by = CH - 20;
+  frame_box(bx, by, bw, bh, v->hover ? hi : panel, accent);
+  text(bx + 8, by + 3, v->hover ? white : dim, bl);
+  btn[0] = bx; btn[1] = by; btn[2] = bw; btn[3] = bh;
+  if (v->hint && !v->loading) text((cw - text_w(v->hint)) / 2, by - 14, white, v->hint);
+  // the table of controls, above the button
+  if (v->ctlOpen && v->nrows > 0) {
+    int colw[4] = {0}, gap = 10, lh = 11;
+    for (int r = 0; r < v->nrows; r++)
+      for (int c = 0; c < 4; c++)
+        if (v->rows[r][c] && text_w(v->rows[r][c]) > colw[c]) colw[c] = text_w(v->rows[r][c]);
+    int tbw = colw[0] + colw[1] + colw[2] + colw[3] + 3 * gap + 16;
+    int tbh = v->nrows * lh + 8;
+    int tx = (cw - tbw) / 2, ty = by - 6 - tbh;
+    frame_box(tx, ty, tbw, tbh, panel, accent);
+    for (int r = 0; r < v->nrows; r++) {
+      int x = tx + 8, y = ty + 5 + r * lh;
+      if (r == 1) fill(tx + 6, y - 2, tbw - 12, 1, red);
+      for (int c = 0; c < 4; c++) {
+        const char* t = v->rows[r][c];
+        if (t && t[0]) text(x, y, r == 0 || c == 0 ? accent : white, t);
+        x += colw[c] + gap;
+      }
+    }
+  }
+  s_cv = s_canvas;
+  s_cw = CW;
+  *w = cw;
+  *h = CH;
+  return s_hudCanvas;
 }

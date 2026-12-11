@@ -33,7 +33,7 @@ endif()
 set(CORE_SRC src/rt.c src/ppu.c src/apu.c src/cart.c src/widescreen.c src/games.c src/game_hooks.c src/dd1_wide.c src/dd23_wide.c)
 
 add_executable(DoubleDragonCollection WIN32
-  src/main.c src/config.c src/menu.c src/launcher.c src/image.c src/video.c src/input_map.c ${CORE_SRC} src/app.rc)
+  src/main.c src/config.c src/menu.c src/launcher.c src/viewer.c src/image.c src/video.c src/input_map.c ${CORE_SRC} src/app.rc)
 target_include_directories(DoubleDragonCollection PRIVATE src ${SDL2_DIR_ROOT}/include)
 target_link_libraries(DoubleDragonCollection PRIVATE dd_gen
   ${SDL2_DIR_ROOT}/lib/x64/SDL2.lib ${SDL2_DIR_ROOT}/lib/x64/SDL2main.lib opengl32 shell32 comdlg32 ole32 windowscodecs)
